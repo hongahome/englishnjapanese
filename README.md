@@ -39,11 +39,18 @@
 
 > 本專案的 `.gitignore` 已自動排除 `.env*` 與 `firebase-applet-config.json`，推送至 GitHub 時不會外洩個人金鑰或專案設定。
 
-## 從 GitHub 一鍵發佈到雲端
+## 從 GitHub 一鍵發佈到 Google Cloud Run
 
-專案已內建 `Dockerfile` 與生產環境 Express 伺服器設定，推送到 GitHub 後可自由選擇以下任一平台部署：
+專案已內建針對 Cloud Run 最佳化的 `Dockerfile`（預設監聽 `PORT=8080`，附 `/api/health` 健康檢查）。把程式碼推送到 GitHub 後，依照以下 4 步即可擁有正式公開網址：
 
-- **Google Cloud Run**：連結 GitHub 儲存庫並選擇使用 `Dockerfile` 建置，在環境變數填入 `GEMINI_API_KEY`（以及選用的 `VITE_FIREBASE_*`）。
-- **Render / Railway**：建立 Web Service 連結 GitHub 儲存庫，設定 Build Command `npm install && npm run build`、Start Command `NODE_ENV=production npx tsx server.ts`，並加入環境變數即可。
+1. 前往 [Google Cloud Console → Cloud Run](https://console.cloud.google.com/run)，點選 **建立服務（Create service）**（若是第一次使用，系統會引導啟用 Cloud Run API）。
+2. 選擇 **「從來源存放區持續部署（Continuously deploy from a repository）」** → 點選 **設定 Cloud Build** → 連結你的 GitHub 帳號並選取這個專案，建置類型選 **Dockerfile**（保留預設 `/Dockerfile`）。
+3. 區域建議選 **asia-east1（台灣）**，驗證選 **「允許未經驗證的叫用（Allow unauthenticated invocations）」**（讓 Shirley 的手機直接開網址就能用）。
+4. 展開下方 **容器、網路、安全性 → 變數與密鑰（Variables & Secrets）**，新增一組環境變數：
+   - 名稱：`GEMINI_API_KEY`
+   - 值：貼上你在 [Google AI Studio](https://aistudio.google.com/apikey) 申請的金鑰
+   - 按下 **建立（Create）**，等約 2–3 分鐘建置完成就會拿到一個 `https://xxx.run.app` 的正式網址！
+
+> **替代免費方案（免綁信用卡）**：也可在 [Render.com](https://render.com/) 建立 Web Service 連結同一個 GitHub 儲存庫，選擇 Docker 環境並填入 `GEMINI_API_KEY` 即可免費上線。
 
 發佈後用 iPhone Safari 開啟網址並點選「分享 → **加入主畫面**」，即可像原生 App 一樣全螢幕使用。

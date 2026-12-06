@@ -1,6 +1,6 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { initializeApp, type FirebaseApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
+import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/firestore';
 
 interface FirebaseAppletConfig {
   projectId?: string;
@@ -23,30 +23,35 @@ const fileConfig: FirebaseAppletConfig =
 
 const env = import.meta.env;
 
-const firebaseConfig: FirebaseAppletConfig = {
-  apiKey: env.VITE_FIREBASE_API_KEY || fileConfig.apiKey || 'demo-local-only',
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || fileConfig.authDomain || 'localhost',
-  projectId: env.VITE_FIREBASE_PROJECT_ID || fileConfig.projectId || 'demo-local-only',
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || fileConfig.storageBucket || '',
-  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || fileConfig.messagingSenderId || '',
-  appId: env.VITE_FIREBASE_APP_ID || fileConfig.appId || '1:000000000000:web:local',
-  firestoreDatabaseId: env.VITE_FIREBASE_DATABASE_ID || fileConfig.firestoreDatabaseId,
-};
+const apiKey = env.VITE_FIREBASE_API_KEY || fileConfig.apiKey || '';
+const projectId = env.VITE_FIREBASE_PROJECT_ID || fileConfig.projectId || '';
+const firestoreDatabaseId = env.VITE_FIREBASE_DATABASE_ID || fileConfig.firestoreDatabaseId;
 
-export const isFirebaseConfigured = Boolean(
-  firebaseConfig.apiKey &&
-    firebaseConfig.apiKey !== 'demo-local-only' &&
-    firebaseConfig.projectId &&
-    firebaseConfig.projectId !== 'demo-local-only'
-);
+export const isFirebaseConfigured = Boolean(apiKey && projectId);
 
-const app = initializeApp(firebaseConfig);
-export const db = firebaseConfig.firestoreDatabaseId
-  ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
-  : getFirestore(app);
-export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+let app: FirebaseApp | null = null;
+let dbInstance: Firestore | null = null;
+let authInstance: Auth | null = null;
+let providerInstance: GoogleAuthProvider | null = null;
+
+if (isFirebaseConfigured) {
+  app = initializeApp({
+    apiKey,
+    authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || fileConfig.authDomain || `${projectId}.firebaseapp.com`,
+    projectId,
+    storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || fileConfig.storageBucket || '',
+    messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || fileConfig.messagingSenderId || '',
+    appId: env.VITE_FIREBASE_APP_ID || fileConfig.appId || '',
+  });
+  dbInstance = firestoreDatabaseId ? getFirestore(app, firestoreDatabaseId) : getFirestore(app);
+  authInstance = getAuth(app);
+  providerInstance = new GoogleAuthProvider();
+  providerInstance.setCustomParameters({ prompt: 'select_account' });
+}
+
+export const db = dbInstance;
+export const auth = authInstance;
+export const googleProvider = providerInstance;
 
 export enum OperationType {
   CREATE = 'create',
@@ -79,16 +84,17 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
+  const currentUser = auth?.currentUser;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: currentUser?.uid,
+      email: currentUser?.email,
+      emailVerified: currentUser?.emailVerified,
+      isAnonymous: currentUser?.isAnonymous,
+      tenantId: currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -101,7 +107,7 @@ export function handleFirestoreError(
 }
 
 async function testConnection() {
-  if (!isFirebaseConfigured) return;
+  if (!isFirebaseConfigured || !db) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {

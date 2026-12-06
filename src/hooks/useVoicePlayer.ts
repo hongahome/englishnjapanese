@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { requestTtsAudio } from '../services/api';
-import type { Language } from '../types';
+import type { Language, VoiceEngine } from '../types';
 
 export type PlaybackStatus = 'idle' | 'loading' | 'playing';
 
@@ -52,10 +52,12 @@ function base64ToBlobUrl(base64: string, mimeType: string): string {
   return URL.createObjectURL(blob);
 }
 
-export function useVoicePlayer(defaultRate: number) {
+export function useVoicePlayer(defaultRate: number, voiceEngine: VoiceEngine = 'fast') {
   const [status, setStatus] = useState<PlaybackStatus>('idle');
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [engineUsed, setEngineUsed] = useState<'gemini' | 'browser'>('gemini');
+  const [engineUsed, setEngineUsed] = useState<'gemini' | 'browser'>(
+    voiceEngine === 'fast' ? 'browser' : 'gemini'
+  );
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
@@ -153,6 +155,12 @@ export function useVoicePlayer(defaultRate: number) {
       const seq = requestSeqRef.current;
       setActiveId(clipId);
 
+      // Fast mode: speak immediately with zero-latency native browser voice
+      if (voiceEngine === 'fast' && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        speakWithBrowser(cleaned, language, rate, seq, clipId);
+        return;
+      }
+
       const playBlobUrl = async (url: string) => {
         if (seq !== requestSeqRef.current) return;
         const audio = audioRef.current ?? new Audio();
@@ -204,7 +212,7 @@ export function useVoicePlayer(defaultRate: number) {
         speakWithBrowser(cleaned, language, rate, seq, clipId);
       }
     },
-    [defaultRate, speakWithBrowser, stop]
+    [defaultRate, speakWithBrowser, stop, voiceEngine]
   );
 
   return {

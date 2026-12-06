@@ -12,6 +12,10 @@ const PORT = Number(process.env.PORT) || 3000;
 
 app.use(express.json({ limit: '18mb' }));
 
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true });
+});
+
 function getApiKey(): string {
   const key = process.env.GEMINI_API_KEY;
   if (!key) {

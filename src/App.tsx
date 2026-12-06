@@ -64,6 +64,7 @@ import {
   type SavedPhrase,
   type SpeechRate,
   type UserPreferences,
+  type VoiceEngine,
 } from './types';
 
 const LS_PREFS_KEY = 'shirley_otter_prefs_v1';
@@ -159,7 +160,7 @@ export default function App() {
   const skipNextPrefSyncRef = useRef(false);
   const sendUserReplyRef = useRef<(text: string, isPart2?: boolean) => Promise<void>>(async () => {});
 
-  const voicePlayer = useVoicePlayer(prefs.speechRate);
+  const voicePlayer = useVoicePlayer(prefs.speechRate, prefs.voiceEngine);
 
   const triggerCelebrate = useCallback(() => {
     setCelebrateUntil(Date.now() + 3600);
@@ -167,7 +168,7 @@ export default function App() {
 
   // Auth listener & initial cloud hydration
   useEffect(() => {
-    if (!isFirebaseConfigured) {
+    if (!isFirebaseConfigured || !auth) {
       setAuthReady(true);
       return;
     }
@@ -186,8 +187,11 @@ export default function App() {
         ]);
         if (remotePrefs) {
           skipNextPrefSyncRef.current = true;
-          setPrefs(remotePrefs);
-          saveLocalJson(LS_PREFS_KEY, remotePrefs);
+          setPrefs((prev) => {
+            const merged = { ...prev, ...remotePrefs, voiceEngine: prev.voiceEngine };
+            saveLocalJson(LS_PREFS_KEY, merged);
+            return merged;
+          });
         }
         setSessions(remoteSessions);
         setDiagnostics(remoteDiagnostics);
@@ -378,6 +382,8 @@ export default function App() {
         ? currentDiagnostic.language
         : prefs.language,
     inputMode: prefs.inputMode,
+    autoStopOnSilence: voiceTarget !== 'part2',
+    silenceMs: 1300,
     onTranscriptReady: handleTranscriptReady,
     onBeforeStart: () => voicePlayer.stop(),
   });
@@ -873,7 +879,7 @@ export default function App() {
   };
 
   const handleSignIn = async () => {
-    if (!isFirebaseConfigured) {
+    if (!isFirebaseConfigured || !auth || !googleProvider) {
       setSyncError('目前尚未設定 Firebase 環境變數，資料會安全儲存在此裝置本機瀏覽器中。');
       return;
     }
@@ -892,7 +898,9 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
-    await signOut(auth);
+    if (auth) {
+      await signOut(auth);
+    }
     setSessions(loadLocalJson<PracticeSession[]>(LS_SESSIONS_KEY, []));
     setDiagnostics(loadLocalJson<GrammarDiagnostic[]>(LS_DIAG_KEY, []));
     setSavedPhrases(loadLocalJson<SavedPhrase[]>(LS_PHRASES_KEY, []));
@@ -1242,8 +1250,8 @@ export default function App() {
                           ? '免持錄音中，說完點一下將自動轉寫並送出...'
                           : 'AI 錄音中，說完再點一次麥克風精準轉寫...'
                         : prefs.autoSendVoice
-                          ? '免持聆聽中，說完點擊停止即自動送出...'
-                          : '正在即時聆聽，說完點擊停止...'}
+                          ? '聆聽中，說完停頓 1.3 秒自動送出（或點擊立即送出）...'
+                          : '正在即時聆聽，說完停頓一下自動完成...'}
                   </span>
                 </div>
                 <button
@@ -1337,6 +1345,20 @@ export default function App() {
                     {prefs.inputMode === 'live' ? '即時辨識' : 'AI 錄音'}
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPrefs((p) => ({
+                      ...p,
+                      voiceEngine: (p.voiceEngine === 'fast' ? 'natural' : 'fast') as VoiceEngine,
+                    }))
+                  }
+                  title="極速語音：0 秒立刻開口（瀏覽器人聲）；自然人聲：Gemini 真人感語音"
+                  className="hidden sm:inline-flex items-center min-h-[42px] px-2.5 rounded-xl bg-[#f3eadc] border border-[#e5d9c8] text-[11px] font-semibold text-[#3d2c24] hover:bg-[#eadcc8] transition-colors whitespace-nowrap"
+                >
+                  {prefs.voiceEngine === 'fast' ? '極速語音' : '自然人聲'}
+                </button>
               </div>
 
               {/* Center: Big Thumb-Friendly Round Microphone Button */}
@@ -1402,9 +1424,9 @@ export default function App() {
               </div>
             </div>
 
-            {/* Mobile compact row for Live vs AI Record switch (only when liveSupported) */}
-            {speechInput.liveSupported && (
-              <div className="sm:hidden flex items-center justify-center gap-3 text-[11px] text-[#786357] pb-0.5">
+            {/* Mobile compact row for Live vs AI Record & Fast vs Natural Voice */}
+            <div className="sm:hidden flex items-center justify-center gap-3 text-[11px] text-[#786357] pb-0.5 flex-wrap">
+              {speechInput.liveSupported && (
                 <button
                   type="button"
                   onClick={() =>
@@ -1415,10 +1437,22 @@ export default function App() {
                   }
                   className="underline decoration-[#d5c5b0] underline-offset-4"
                 >
-                  目前收音：{prefs.inputMode === 'live' ? '即時辨識（點此切換 AI 精準錄音）' : 'AI 精準錄音（點此切換即時辨識）'}
+                  收音：{prefs.inputMode === 'live' ? '即時辨識' : 'AI 錄音'}
                 </button>
-              </div>
-            )}
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  setPrefs((p) => ({
+                    ...p,
+                    voiceEngine: (p.voiceEngine === 'fast' ? 'natural' : 'fast') as VoiceEngine,
+                  }))
+                }
+                className="underline decoration-[#d5c5b0] underline-offset-4"
+              >
+                語音：{prefs.voiceEngine === 'fast' ? '極速（0秒開口）' : '自然人聲（AI）'}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -59,10 +59,19 @@ function blobToBase64(blob: Blob): Promise<string> {
 export function useSpeechInput(options: {
   language: Language;
   inputMode: InputMode;
+  autoStopOnSilence?: boolean;
+  silenceMs?: number;
   onTranscriptReady: (text: string) => void;
   onBeforeStart?: () => void;
 }) {
-  const { language, inputMode, onTranscriptReady, onBeforeStart } = options;
+  const {
+    language,
+    inputMode,
+    autoStopOnSilence = true,
+    silenceMs = 1300,
+    onTranscriptReady,
+    onBeforeStart,
+  } = options;
 
   const [isListening, setIsListening] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
@@ -74,12 +83,25 @@ export function useSpeechInput(options: {
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const finalBufferRef = useRef('');
   const latestInterimRef = useRef('');
+  const deliveredRef = useRef(false);
+  const silenceTimerRef = useRef<number | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const onTranscriptRef = useRef(onTranscriptReady);
   onTranscriptRef.current = onTranscriptReady;
+  const autoStopRef = useRef(autoStopOnSilence);
+  autoStopRef.current = autoStopOnSilence;
+  const silenceMsRef = useRef(silenceMs);
+  silenceMsRef.current = silenceMs;
+
+  const clearSilenceTimer = useCallback(() => {
+    if (silenceTimerRef.current !== null) {
+      window.clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  }, []);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -96,10 +118,40 @@ export function useSpeechInput(options: {
     }
   }, []);
 
-  const cancel = useCallback(() => {
+  const flushLiveRecognition = useCallback(() => {
+    clearSilenceTimer();
     clearTimer();
+    const rec = recognitionRef.current;
+    recognitionRef.current = null;
+    if (rec) {
+      rec.onresult = null;
+      rec.onend = null;
+      try {
+        rec.stop();
+      } catch {
+        // ignore stop errors
+      }
+    }
+    setIsListening(false);
+    const merged = [finalBufferRef.current, latestInterimRef.current].filter(Boolean).join(' ').trim();
+    finalBufferRef.current = '';
+    latestInterimRef.current = '';
+    setInterimText('');
+    if (merged && !deliveredRef.current) {
+      deliveredRef.current = true;
+      onTranscriptRef.current(merged);
+    }
+  }, [clearSilenceTimer, clearTimer]);
+
+  const cancel = useCallback(() => {
+    clearSilenceTimer();
+    clearTimer();
+    deliveredRef.current = true;
+    finalBufferRef.current = '';
+    latestInterimRef.current = '';
     if (recognitionRef.current) {
       try {
+        recognitionRef.current.onresult = null;
         recognitionRef.current.onend = null;
         recognitionRef.current.abort();
       } catch {
@@ -120,7 +172,7 @@ export function useSpeechInput(options: {
     setIsListening(false);
     setIsTranscribing(false);
     setInterimText('');
-  }, [clearTimer, stopStream]);
+  }, [clearSilenceTimer, clearTimer, stopStream]);
 
   useEffect(() => {
     return () => {
@@ -129,8 +181,17 @@ export function useSpeechInput(options: {
   }, [cancel]);
 
   const stop = useCallback(() => {
+    clearSilenceTimer();
     clearTimer();
     if (recognitionRef.current) {
+      const hasBufferedText = Boolean(
+        (finalBufferRef.current || latestInterimRef.current).trim()
+      );
+      if (hasBufferedText) {
+        // Zero-latency flush: deliver already-recognized text right away instead of waiting for browser onend
+        flushLiveRecognition();
+        return;
+      }
       try {
         recognitionRef.current.stop();
       } catch {
@@ -141,7 +202,7 @@ export function useSpeechInput(options: {
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       mediaRecorderRef.current.stop();
     }
-  }, [clearTimer]);
+  }, [clearSilenceTimer, clearTimer, flushLiveRecognition]);
 
   const startRecordMode = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
@@ -217,19 +278,23 @@ export function useSpeechInput(options: {
       return;
     }
 
+    clearSilenceTimer();
     const recognition = new Ctor();
     recognition.lang = language === 'ja' ? 'ja-JP' : 'en-US';
     recognition.continuous = true;
     recognition.interimResults = true;
     finalBufferRef.current = '';
     latestInterimRef.current = '';
+    deliveredRef.current = false;
     setInterimText('');
 
     recognition.onresult = (event) => {
       let interim = '';
+      let sawFinalInEvent = false;
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const chunk = event.results[i][0]?.transcript || '';
         if (event.results[i].isFinal) {
+          sawFinalInEvent = true;
           finalBufferRef.current += (finalBufferRef.current ? ' ' : '') + chunk.trim();
         } else {
           interim += chunk;
@@ -238,17 +303,30 @@ export function useSpeechInput(options: {
       latestInterimRef.current = interim.trim();
       const combined = [finalBufferRef.current, latestInterimRef.current].filter(Boolean).join(' ');
       setInterimText(combined);
+
+      if (autoStopRef.current && combined.trim().length > 0) {
+        clearSilenceTimer();
+        const delay = sawFinalInEvent && !latestInterimRef.current
+          ? Math.min(silenceMsRef.current, 1050)
+          : silenceMsRef.current;
+        silenceTimerRef.current = window.setTimeout(() => {
+          flushLiveRecognition();
+        }, delay);
+      }
     };
 
     recognition.onerror = (ev) => {
       if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+        clearSilenceTimer();
         setError('麥克風權限被阻擋了，請在瀏覽器設定中允許麥克風，或切換至文字輸入。');
       } else if (ev.error !== 'no-speech' && ev.error !== 'aborted') {
+        clearSilenceTimer();
         setError('即時語音辨識暫時中斷，建議切換「AI 錄音轉寫」模式更穩定喔！');
       }
     };
 
     recognition.onend = () => {
+      clearSilenceTimer();
       clearTimer();
       setIsListening(false);
       recognitionRef.current = null;
@@ -256,7 +334,8 @@ export function useSpeechInput(options: {
       finalBufferRef.current = '';
       latestInterimRef.current = '';
       setInterimText('');
-      if (merged) {
+      if (merged && !deliveredRef.current) {
+        deliveredRef.current = true;
         onTranscriptRef.current(merged);
       }
     };
@@ -273,7 +352,7 @@ export function useSpeechInput(options: {
       recognitionRef.current = null;
       void startRecordMode();
     }
-  }, [clearTimer, language, startRecordMode]);
+  }, [clearSilenceTimer, clearTimer, flushLiveRecognition, language, startRecordMode]);
 
   const toggle = useCallback(() => {
     setError(null);

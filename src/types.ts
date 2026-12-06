@@ -5,6 +5,7 @@ export type IeltsPart = 'part1' | 'part2' | 'part3' | 'random';
 export type JaPoliteness = 'polite' | 'casual';
 export type SpeechRate = 0.8 | 0.9 | 1.0 | 1.15;
 export type InputMode = 'live' | 'record';
+export type VoiceEngine = 'fast' | 'natural';
 export type ActiveTab = 'practice' | 'clinic';
 export type OtterMood = 'idle' | 'listening' | 'thinking' | 'speaking' | 'celebrate';
 
@@ -116,6 +117,7 @@ export interface UserPreferences {
   showFurigana: boolean;
   speechRate: SpeechRate;
   inputMode: InputMode;
+  voiceEngine: VoiceEngine;
   autoSendVoice: boolean;
 }
 
@@ -127,7 +129,8 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   showFurigana: true,
   speechRate: 0.9,
   inputMode: 'live',
-  autoSendVoice: false,
+  voiceEngine: 'fast',
+  autoSendVoice: true,
 };
 
 export const SPEECH_RATES: Array<{ value: SpeechRate; label: string; short: string }> = [

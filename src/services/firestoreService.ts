@@ -14,8 +14,16 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type Firestore,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+
+function requireDb(): Firestore {
+  if (!db) {
+    throw new Error('Firebase Firestore is not configured.');
+  }
+  return db;
+}
 import type {
   ChatMessage,
   CueCard,
@@ -82,7 +90,7 @@ function sanitizeKeyPoints(points?: DiagnosticKeyPoint[]): DiagnosticKeyPoint[] 
 export async function loadUserPreferences(uid: string): Promise<UserPreferences | null> {
   const path = `users/${uid}/preferences/settings`;
   try {
-    const snap = await getDoc(doc(db, 'users', uid, 'preferences', 'settings'));
+    const snap = await getDoc(doc(requireDb(), 'users', uid, 'preferences', 'settings'));
     if (!snap.exists()) return null;
     const d = snap.data();
     return {
@@ -95,7 +103,8 @@ export async function loadUserPreferences(uid: string): Promise<UserPreferences 
         ? (Number(d.speechRate) as UserPreferences['speechRate'])
         : 0.9,
       inputMode: d.inputMode === 'record' ? 'record' : 'live',
-      autoSendVoice: typeof d.autoSendVoice === 'boolean' ? d.autoSendVoice : false,
+      voiceEngine: 'fast',
+      autoSendVoice: typeof d.autoSendVoice === 'boolean' ? d.autoSendVoice : true,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
@@ -105,7 +114,7 @@ export async function loadUserPreferences(uid: string): Promise<UserPreferences 
 export async function saveUserPreferences(uid: string, prefs: UserPreferences): Promise<void> {
   const path = `users/${uid}/preferences/settings`;
   try {
-    await setDoc(doc(db, 'users', uid, 'preferences', 'settings'), {
+    await setDoc(doc(requireDb(), 'users', uid, 'preferences', 'settings'), {
       userId: uid,
       language: prefs.language,
       enSubMode: prefs.enSubMode,
@@ -126,7 +135,7 @@ export async function listUserSessions(uid: string): Promise<PracticeSession[]> 
   const path = `users/${uid}/sessions`;
   try {
     const q = query(
-      collection(db, 'users', uid, 'sessions'),
+      collection(requireDb(), 'users', uid, 'sessions'),
       where('userId', '==', uid),
       orderBy('updatedAt', 'desc'),
       orderBy(documentId(), 'desc'),
@@ -172,7 +181,7 @@ export async function createUserSession(
     };
     if (session.ieltsPart) payload.ieltsPart = session.ieltsPart.slice(0, 20);
     if (session.jaPoliteness) payload.jaPoliteness = session.jaPoliteness.slice(0, 20);
-    await setDoc(doc(db, 'users', uid, 'sessions', safeId), payload);
+    await setDoc(doc(requireDb(), 'users', uid, 'sessions', safeId), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -186,7 +195,7 @@ export async function updateSessionMessageCount(
   const safeId = sanitizeId(sessionId);
   const path = `users/${uid}/sessions/${safeId}`;
   try {
-    await updateDoc(doc(db, 'users', uid, 'sessions', safeId), {
+    await updateDoc(doc(requireDb(), 'users', uid, 'sessions', safeId), {
       messageCount: Math.max(0, Math.min(500, Math.floor(messageCount))),
       updatedAt: serverTimestamp(),
     });
@@ -199,15 +208,16 @@ export async function deleteUserSession(uid: string, sessionId: string): Promise
   const safeId = sanitizeId(sessionId);
   const path = `users/${uid}/sessions/${safeId}`;
   try {
+    const store = requireDb();
     const msgQuery = query(
-      collection(db, 'users', uid, 'sessions', safeId, 'messages'),
+      collection(store, 'users', uid, 'sessions', safeId, 'messages'),
       where('userId', '==', uid),
       limit(100)
     );
     const msgs = await getDocs(msgQuery);
-    const batch = writeBatch(db);
+    const batch = writeBatch(store);
     msgs.docs.forEach((m) => batch.delete(m.ref));
-    batch.delete(doc(db, 'users', uid, 'sessions', safeId));
+    batch.delete(doc(store, 'users', uid, 'sessions', safeId));
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
@@ -219,7 +229,7 @@ export async function listSessionMessages(uid: string, sessionId: string): Promi
   const path = `users/${uid}/sessions/${safeId}/messages`;
   try {
     const q = query(
-      collection(db, 'users', uid, 'sessions', safeId, 'messages'),
+      collection(requireDb(), 'users', uid, 'sessions', safeId, 'messages'),
       where('userId', '==', uid),
       orderBy('createdAt', 'asc'),
       orderBy(documentId(), 'asc'),
@@ -277,7 +287,7 @@ export async function addSessionMessage(
     }
     if (message.missionTipZh) payload.missionTipZh = message.missionTipZh.slice(0, 400);
     if (typeof message.missionDone === 'boolean') payload.missionDone = message.missionDone;
-    await setDoc(doc(db, 'users', uid, 'sessions', safeSessionId, 'messages', safeMsgId), payload);
+    await setDoc(doc(requireDb(), 'users', uid, 'sessions', safeSessionId, 'messages', safeMsgId), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -287,7 +297,7 @@ export async function listDiagnostics(uid: string): Promise<GrammarDiagnostic[]>
   const path = `users/${uid}/diagnostics`;
   try {
     const q = query(
-      collection(db, 'users', uid, 'diagnostics'),
+      collection(requireDb(), 'users', uid, 'diagnostics'),
       where('userId', '==', uid),
       orderBy('createdAt', 'desc'),
       orderBy(documentId(), 'desc'),
@@ -344,7 +354,7 @@ export async function saveDiagnosticRecord(uid: string, item: GrammarDiagnostic)
     if (typeof item.shadowScore === 'number') {
       payload.shadowScore = Math.max(0, Math.min(100, Math.round(item.shadowScore)));
     }
-    await setDoc(doc(db, 'users', uid, 'diagnostics', safeId), payload);
+    await setDoc(doc(requireDb(), 'users', uid, 'diagnostics', safeId), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -358,7 +368,7 @@ export async function updateDiagnosticShadowScore(
   const safeId = sanitizeId(diagnosticId);
   const path = `users/${uid}/diagnostics/${safeId}`;
   try {
-    await updateDoc(doc(db, 'users', uid, 'diagnostics', safeId), {
+    await updateDoc(doc(requireDb(), 'users', uid, 'diagnostics', safeId), {
       shadowScore: Math.max(0, Math.min(100, Math.round(shadowScore))),
       updatedAt: serverTimestamp(),
     });
@@ -371,7 +381,7 @@ export async function deleteDiagnosticRecord(uid: string, diagnosticId: string):
   const safeId = sanitizeId(diagnosticId);
   const path = `users/${uid}/diagnostics/${safeId}`;
   try {
-    await deleteDoc(doc(db, 'users', uid, 'diagnostics', safeId));
+    await deleteDoc(doc(requireDb(), 'users', uid, 'diagnostics', safeId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -381,7 +391,7 @@ export async function listSavedPhrases(uid: string): Promise<SavedPhrase[]> {
   const path = `users/${uid}/phrases`;
   try {
     const q = query(
-      collection(db, 'users', uid, 'phrases'),
+      collection(requireDb(), 'users', uid, 'phrases'),
       where('userId', '==', uid),
       orderBy('createdAt', 'desc'),
       orderBy(documentId(), 'desc'),
@@ -423,7 +433,7 @@ export async function savePhraseRecord(uid: string, item: SavedPhrase): Promise<
     if (item.original && item.original.trim()) {
       payload.original = item.original.trim().slice(0, 600);
     }
-    await setDoc(doc(db, 'users', uid, 'phrases', safeId), payload);
+    await setDoc(doc(requireDb(), 'users', uid, 'phrases', safeId), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -433,7 +443,7 @@ export async function deletePhraseRecord(uid: string, phraseId: string): Promise
   const safeId = sanitizeId(phraseId);
   const path = `users/${uid}/phrases/${safeId}`;
   try {
-    await deleteDoc(doc(db, 'users', uid, 'phrases', safeId));
+    await deleteDoc(doc(requireDb(), 'users', uid, 'phrases', safeId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
