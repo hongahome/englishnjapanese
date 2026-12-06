@@ -70,6 +70,79 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 1): Promise<T> {
   throw lastError;
 }
 
+let hydrogenQuotaCooldownUntil = 0;
+
+function isQuotaError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || msg.includes('quota');
+}
+
+function formatFriendlyGeminiError(err: unknown, fallback: string): { status: number; error: string } {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (msg.includes('User location is not supported') || msg.includes('FAILED_PRECONDITION')) {
+    return {
+      status: 400,
+      error: '伺服器所在地區不支援 Gemini API，請將 Render 區域改為美國（Oregon）重新部署。',
+    };
+  }
+  if (isQuotaError(err)) {
+    return {
+      status: 429,
+      error: '今日免費 API 額度已達上限，請稍後再試，或在 Google AI Studio 綁定計費以大幅提高每日額度。',
+    };
+  }
+  if (msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED')) {
+    return {
+      status: 403,
+      error: 'Gemini API 金鑰無效或權限不足，請檢查伺服器環境變數 GEMINI_API_KEY。',
+    };
+  }
+  return { status: 500, error: fallback };
+}
+
+async function generateStructuredJson(params: {
+  contents: unknown;
+  systemInstruction: string;
+  responseSchema: Record<string, unknown>;
+}) {
+  const client = getClient();
+  const tryHydrogenFirst = Date.now() >= hydrogenQuotaCooldownUntil;
+
+  if (tryHydrogenFirst) {
+    try {
+      return await withRetry(() =>
+        client.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: params.contents as never,
+          config: {
+            systemInstruction: params.systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: params.responseSchema,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        })
+      );
+    } catch (err) {
+      if (!isQuotaError(err)) throw err;
+      hydrogenQuotaCooldownUntil = Date.now() + 15 * 60 * 1000;
+      console.warn('[Gemini] gemini-4-hydrogen quota reached, falling back to gemini-3.1-flash-lite');
+    }
+  }
+
+  return await withRetry(() =>
+    client.models.generateContent({
+      model: 'gemini-3.1-flash-lite',
+      contents: params.contents as never,
+      config: {
+        systemInstruction: params.systemInstruction,
+        responseMimeType: 'application/json',
+        responseSchema: params.responseSchema,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+      },
+    })
+  );
+}
+
 const furiganaItemSchema = {
   type: Type.OBJECT,
   properties: {
@@ -332,7 +405,6 @@ app.post('/api/chat', async (req, res) => {
           }
         : null;
 
-    const client = getClient();
     const systemInstruction = buildChatSystemInstruction({
       language,
       enSubMode,
@@ -375,26 +447,22 @@ app.post('/api/chat', async (req, res) => {
 
     const contents = [...sanitizedHistory, { role: 'user', parts: [{ text: promptText }] }];
 
-    const response = await withRetry(() =>
-      client.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents,
-        config: {
-          systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: chatResponseSchema,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
-      })
-    );
+    const response = await generateStructuredJson({
+      contents,
+      systemInstruction,
+      responseSchema: chatResponseSchema,
+    });
 
     const raw = (response.text || '').trim();
     const parsed = JSON.parse(raw);
     return res.json(parsed);
   } catch (error) {
     console.error('[/api/chat] Error:', error);
-    const message = error instanceof Error ? error.message : 'Failed to generate tutor response.';
-    return res.status(500).json({ error: message });
+    const { status, error: message } = formatFriendlyGeminiError(
+      error,
+      '小水獺暫時忙碌中，請稍後再試一次。'
+    );
+    return res.status(status).json({ error: message });
   }
 });
 
@@ -412,27 +480,22 @@ app.post('/api/ielts-summary', async (req, res) => {
       )
       .join('\n');
 
-    const client = getClient();
-    const response = await withRetry(() =>
-      client.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `Session topic: ${String(topic).slice(0, 160)} (${String(ieltsPart).slice(0, 20)})\n\nConversation transcript:\n${transcript}\n\nPlease evaluate Shirley's IELTS Speaking performance in this session and return the structured 4-dimension mini-report.`,
-        config: {
-          systemInstruction:
-            'You are Otter Coach, an encouraging and insightful IELTS Speaking examiner evaluating Shirley (a Taiwanese sophomore college student). Give warm, honest, concrete Traditional Chinese (Taiwan) feedback grounded strictly in what Shirley actually said in the transcript. Always include all 4 dimensions: 流暢度與連貫性, 詞彙多樣性, 文法準確與句型, 美式自然表達.',
-          responseMimeType: 'application/json',
-          responseSchema: ieltsSummarySchema,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
-      })
-    );
+    const response = await generateStructuredJson({
+      contents: `Session topic: ${String(topic).slice(0, 160)} (${String(ieltsPart).slice(0, 20)})\n\nConversation transcript:\n${transcript}\n\nPlease evaluate Shirley's IELTS Speaking performance in this session and return the structured 4-dimension mini-report.`,
+      systemInstruction:
+        'You are Otter Coach, an encouraging and insightful IELTS Speaking examiner evaluating Shirley (a Taiwanese sophomore college student). Give warm, honest, concrete Traditional Chinese (Taiwan) feedback grounded strictly in what Shirley actually said in the transcript. Always include all 4 dimensions: 流暢度與連貫性, 詞彙多樣性, 文法準確與句型, 美式自然表達.',
+      responseSchema: ieltsSummarySchema,
+    });
 
     const parsed = JSON.parse((response.text || '').trim());
     return res.json(parsed);
   } catch (error) {
     console.error('[/api/ielts-summary] Error:', error);
-    const message = error instanceof Error ? error.message : 'Failed to generate IELTS summary.';
-    return res.status(500).json({ error: message });
+    const { status, error: message } = formatFriendlyGeminiError(
+      error,
+      '無法產生雅思小結報告，請稍後再試一次。'
+    );
+    return res.status(status).json({ error: message });
   }
 });
 
@@ -444,7 +507,6 @@ app.post('/api/diagnose', async (req, res) => {
       return res.status(400).json({ error: 'Please enter or speak a sentence to diagnose.' });
     }
 
-    const client = getClient();
     const systemInstruction =
       language === 'ja'
         ? `You are Otter Coach, a warm Japanese N2 speaking & grammar coach for Shirley (a Taiwanese college student).
@@ -462,25 +524,21 @@ Analyze Shirley's English sentence (spoken or typed) and produce:
 3. explanationZh: Warm, easy-to-understand Traditional Chinese (Taiwan) explanation pointing out 1 to 2 key improvements without heavy grammar jargon.
 4. keyPoints: 1 to 3 concise bullet takeaways in Traditional Chinese.`;
 
-    const response = await withRetry(() =>
-      client.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `Please diagnose and refine this sentence:\n"${cleaned}"`,
-        config: {
-          systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: diagnoseResponseSchema,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
-      })
-    );
+    const response = await generateStructuredJson({
+      contents: `Please diagnose and refine this sentence:\n"${cleaned}"`,
+      systemInstruction,
+      responseSchema: diagnoseResponseSchema,
+    });
 
     const parsed = JSON.parse((response.text || '').trim());
     return res.json(parsed);
   } catch (error) {
     console.error('[/api/diagnose] Error:', error);
-    const message = error instanceof Error ? error.message : 'Failed to diagnose sentence.';
-    return res.status(500).json({ error: message });
+    const { status, error: message } = formatFriendlyGeminiError(
+      error,
+      '精修分析暫時失敗，請稍後再試一次。'
+    );
+    return res.status(status).json({ error: message });
   }
 });
 

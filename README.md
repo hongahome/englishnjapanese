@@ -51,6 +51,6 @@
    - 值：貼上你在 [Google AI Studio](https://aistudio.google.com/apikey) 申請的金鑰
    - 按下 **建立（Create）**，等約 2–3 分鐘建置完成就會拿到一個 `https://xxx.run.app` 的正式網址！
 
-> **替代免費方案（免綁信用卡）**：也可在 [Render.com](https://render.com/) 建立 Web Service 連結同一個 GitHub 儲存庫，選擇 Docker 環境並填入 `GEMINI_API_KEY` 即可免費上線。
+> **替代免費方案（免綁信用卡）**：也可在 [Render.com](https://render.com/) 建立 Web Service 連結同一個 GitHub 儲存庫，**Region 務必選擇 Oregon (US West)**（避免亞洲機房被 Gemini API 擋地區）、選擇 Docker 環境並填入 `GEMINI_API_KEY` 即可免費上線。
 
 發佈後用 iPhone Safari 開啟網址並點選「分享 → **加入主畫面**」，即可像原生 App 一樣全螢幕使用。
