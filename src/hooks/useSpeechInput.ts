@@ -68,7 +68,7 @@ export function useSpeechInput(options: {
     language,
     inputMode,
     autoStopOnSilence = true,
-    silenceMs = 1300,
+    silenceMs = 2500,
     onTranscriptReady,
     onBeforeStart,
   } = options;
@@ -290,11 +290,9 @@ export function useSpeechInput(options: {
 
     recognition.onresult = (event) => {
       let interim = '';
-      let sawFinalInEvent = false;
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const chunk = event.results[i][0]?.transcript || '';
         if (event.results[i].isFinal) {
-          sawFinalInEvent = true;
           finalBufferRef.current += (finalBufferRef.current ? ' ' : '') + chunk.trim();
         } else {
           interim += chunk;
@@ -306,12 +304,9 @@ export function useSpeechInput(options: {
 
       if (autoStopRef.current && combined.trim().length > 0) {
         clearSilenceTimer();
-        const delay = sawFinalInEvent && !latestInterimRef.current
-          ? Math.min(silenceMsRef.current, 1050)
-          : silenceMsRef.current;
         silenceTimerRef.current = window.setTimeout(() => {
           flushLiveRecognition();
-        }, delay);
+        }, silenceMsRef.current);
       }
     };
 

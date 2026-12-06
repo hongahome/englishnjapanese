@@ -383,7 +383,7 @@ export default function App() {
         : prefs.language,
     inputMode: prefs.inputMode,
     autoStopOnSilence: voiceTarget !== 'part2',
-    silenceMs: 1300,
+    silenceMs: 2500,
     onTranscriptReady: handleTranscriptReady,
     onBeforeStart: () => voicePlayer.stop(),
   });
@@ -1250,7 +1250,7 @@ export default function App() {
                           ? '免持錄音中，說完點一下將自動轉寫並送出...'
                           : 'AI 錄音中，說完再點一次麥克風精準轉寫...'
                         : prefs.autoSendVoice
-                          ? '聆聽中，說完停頓 1.3 秒自動送出（或點擊立即送出）...'
+                          ? '聆聽中，說完停頓 2.5 秒自動送出（或點擊立即送出）...'
                           : '正在即時聆聽，說完停頓一下自動完成...'}
                   </span>
                 </div>
