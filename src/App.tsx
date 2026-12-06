@@ -15,7 +15,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { auth, googleProvider } from './firebase';
+import { auth, googleProvider, isFirebaseConfigured } from './firebase';
 import { GrammarClinic, evaluateShadowing } from './components/GrammarClinic';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import { OtterMascot } from './components/OtterMascot';
@@ -167,6 +167,10 @@ export default function App() {
 
   // Auth listener & initial cloud hydration
   useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setAuthReady(true);
+      return;
+    }
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
@@ -869,6 +873,10 @@ export default function App() {
   };
 
   const handleSignIn = async () => {
+    if (!isFirebaseConfigured) {
+      setSyncError('目前尚未設定 Firebase 環境變數，資料會安全儲存在此裝置本機瀏覽器中。');
+      return;
+    }
     setAuthLoading(true);
     setSyncError(null);
     try {

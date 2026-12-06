@@ -1,10 +1,49 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../firebase-applet-config.json';
+
+interface FirebaseAppletConfig {
+  projectId?: string;
+  appId?: string;
+  apiKey?: string;
+  authDomain?: string;
+  firestoreDatabaseId?: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  measurementId?: string;
+}
+
+// Optional local config file (present in AI Studio; ignored by GitHub .gitignore)
+const localConfigs = import.meta.glob('../firebase-applet-config.json', {
+  eager: true,
+}) as Record<string, { default?: FirebaseAppletConfig }>;
+
+const fileConfig: FirebaseAppletConfig =
+  Object.values(localConfigs)[0]?.default ?? {};
+
+const env = import.meta.env;
+
+const firebaseConfig: FirebaseAppletConfig = {
+  apiKey: env.VITE_FIREBASE_API_KEY || fileConfig.apiKey || 'demo-local-only',
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || fileConfig.authDomain || 'localhost',
+  projectId: env.VITE_FIREBASE_PROJECT_ID || fileConfig.projectId || 'demo-local-only',
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || fileConfig.storageBucket || '',
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || fileConfig.messagingSenderId || '',
+  appId: env.VITE_FIREBASE_APP_ID || fileConfig.appId || '1:000000000000:web:local',
+  firestoreDatabaseId: env.VITE_FIREBASE_DATABASE_ID || fileConfig.firestoreDatabaseId,
+};
+
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey &&
+    firebaseConfig.apiKey !== 'demo-local-only' &&
+    firebaseConfig.projectId &&
+    firebaseConfig.projectId !== 'demo-local-only'
+);
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = firebaseConfig.firestoreDatabaseId
+  ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+  : getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -62,6 +101,7 @@ export function handleFirestoreError(
 }
 
 async function testConnection() {
+  if (!isFirebaseConfigured) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {

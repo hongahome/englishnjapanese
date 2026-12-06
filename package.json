@@ -1,7 +1,8 @@
 {
-  "name": "react-example",
+  "name": "shirley-otter-bilingual-tutor",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "Shirley 的小水獺雙語 AI 口說私教：IELTS 雅思口說實戰、興趣破冰自由聊、日文 N2 日常與情境小劇場、文法精修診斷室與口袋好句本。",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",

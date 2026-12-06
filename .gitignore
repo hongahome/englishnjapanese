@@ -1,8 +1,17 @@
+# Dependencies & build output
 node_modules/
 build/
 dist/
 coverage/
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+firebase-applet-config.json
+
+# AI Studio & editor metadata
+.aistudio/
 .DS_Store
 *.log
-.env*
-!.env.example
+npm-debug.log*
