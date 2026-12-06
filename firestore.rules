@@ -1,0 +1,303 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidBoundedList(val, maxLen) {
+      return val is list && val.size() <= maxLen;
+    }
+
+    // Entity Blueprint 1: UserPreferences
+    function isValidPreferences(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'language',
+          'enSubMode',
+          'jaPoliteness',
+          'showTranslation',
+          'showFurigana',
+          'speechRate',
+          'inputMode',
+          'autoSendVoice',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'language',
+          'enSubMode',
+          'jaPoliteness',
+          'showTranslation',
+          'showFurigana',
+          'speechRate',
+          'inputMode',
+          'autoSendVoice',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.language in ['en', 'ja']
+        && data.enSubMode in ['ielts', 'interest']
+        && data.jaPoliteness in ['polite', 'casual']
+        && data.showTranslation is bool
+        && data.showFurigana is bool
+        && data.speechRate is number
+        && data.speechRate >= 0.7 && data.speechRate <= 1.3
+        && data.inputMode in ['live', 'record']
+        && data.autoSendVoice is bool
+        && data.updatedAt == request.time;
+    }
+
+    // Entity Blueprint 2: PracticeSession
+    function isValidSession(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'title',
+          'language',
+          'mode',
+          'topic',
+          'messageCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'title',
+          'language',
+          'mode',
+          'ieltsPart',
+          'jaPoliteness',
+          'topic',
+          'messageCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.language in ['en', 'ja']
+        && data.mode in ['ielts', 'interest', 'ja_daily']
+        && (!('ieltsPart' in data) || (data.ieltsPart is string && data.ieltsPart.size() <= 20))
+        && (!('jaPoliteness' in data) || (data.jaPoliteness is string && data.jaPoliteness.size() <= 20))
+        && data.topic is string && data.topic.size() <= 120
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Entity Blueprint 3: SessionMessage
+    function isValidMessage(data, userId, sessionId) {
+      return data.keys().hasAll(['userId', 'sessionId', 'role', 'text', 'createdAt'])
+        && data.keys().hasOnly([
+          'userId',
+          'sessionId',
+          'role',
+          'text',
+          'translationZh',
+          'furigana',
+          'ieltsUpgrades',
+          'cueCard',
+          'otterMood',
+          'quickHints',
+          'missionTipZh',
+          'missionDone',
+          'createdAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.sessionId == sessionId
+        && isValidId(data.sessionId)
+        && data.role in ['user', 'assistant']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 4000
+        && (!('translationZh' in data) || (data.translationZh is string && data.translationZh.size() <= 4000))
+        && (!('furigana' in data) || (isValidBoundedList(data.furigana, 260) && (data.furigana.size() == 0 || data.furigana[0] is map)))
+        && (!('ieltsUpgrades' in data) || (isValidBoundedList(data.ieltsUpgrades, 6) && (data.ieltsUpgrades.size() == 0 || data.ieltsUpgrades[0] is map)))
+        && (!('cueCard' in data) || (data.cueCard is map && data.cueCard.keys().hasOnly(['topic', 'prompt', 'bullets'])))
+        && (!('otterMood' in data) || (data.otterMood is string && data.otterMood.size() <= 32))
+        && (!('quickHints' in data) || (isValidBoundedList(data.quickHints, 4) && (data.quickHints.size() == 0 || data.quickHints[0] is string)))
+        && (!('missionTipZh' in data) || (data.missionTipZh is string && data.missionTipZh.size() <= 400))
+        && (!('missionDone' in data) || data.missionDone is bool)
+        && data.createdAt == request.time;
+    }
+
+    // Entity Blueprint 4: GrammarDiagnostic
+    function isValidDiagnostic(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'language',
+          'inputText',
+          'correctedText',
+          'upgradedText',
+          'explanationZh',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'language',
+          'jaPoliteness',
+          'inputText',
+          'correctedText',
+          'correctedFurigana',
+          'upgradedText',
+          'upgradedFurigana',
+          'explanationZh',
+          'keyPoints',
+          'shadowScore',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.language in ['en', 'ja']
+        && (!('jaPoliteness' in data) || (data.jaPoliteness is string && data.jaPoliteness.size() <= 20))
+        && data.inputText is string && data.inputText.size() >= 1 && data.inputText.size() <= 2000
+        && data.correctedText is string && data.correctedText.size() >= 1 && data.correctedText.size() <= 2000
+        && (!('correctedFurigana' in data) || (isValidBoundedList(data.correctedFurigana, 260) && (data.correctedFurigana.size() == 0 || data.correctedFurigana[0] is map)))
+        && data.upgradedText is string && data.upgradedText.size() >= 1 && data.upgradedText.size() <= 2000
+        && (!('upgradedFurigana' in data) || (isValidBoundedList(data.upgradedFurigana, 260) && (data.upgradedFurigana.size() == 0 || data.upgradedFurigana[0] is map)))
+        && data.explanationZh is string && data.explanationZh.size() >= 1 && data.explanationZh.size() <= 3000
+        && (!('keyPoints' in data) || (isValidBoundedList(data.keyPoints, 5) && (data.keyPoints.size() == 0 || data.keyPoints[0] is map)))
+        && (!('shadowScore' in data) || (data.shadowScore is number && data.shadowScore >= 0 && data.shadowScore <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Entity Blueprint 5: SavedPhrase (Pocket Phrasebook)
+    function isValidSavedPhrase(data, userId) {
+      return data.keys().hasAll(['userId', 'language', 'phrase', 'noteZh', 'source', 'createdAt'])
+        && data.keys().hasOnly([
+          'userId',
+          'language',
+          'phrase',
+          'furigana',
+          'original',
+          'noteZh',
+          'source',
+          'createdAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.language in ['en', 'ja']
+        && data.phrase is string && data.phrase.size() >= 1 && data.phrase.size() <= 600
+        && (!('furigana' in data) || (isValidBoundedList(data.furigana, 260) && (data.furigana.size() == 0 || data.furigana[0] is map)))
+        && (!('original' in data) || (data.original is string && data.original.size() <= 600))
+        && data.noteZh is string && data.noteZh.size() <= 1000
+        && data.source in ['ielts', 'clinic', 'roleplay']
+        && data.createdAt == request.time;
+    }
+
+    // Collection 1: User Preferences
+    match /users/{userId}/preferences/{prefId} {
+      allow get: if isOwner(userId) && isValidId(userId) && prefId == 'settings';
+      allow create: if isOwner(userId) && isValidId(userId) && prefId == 'settings'
+        && isValidPreferences(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(userId) && prefId == 'settings'
+        && isValidPreferences(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'language',
+          'enSubMode',
+          'jaPoliteness',
+          'showTranslation',
+          'showFurigana',
+          'speechRate',
+          'inputMode',
+          'autoSendVoice',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId) && prefId == 'settings';
+    }
+
+    // Collection 2: Practice Sessions
+    match /users/{userId}/sessions/{sessionId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(sessionId);
+      allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == request.auth.uid;
+      allow create: if isOwner(userId) && isValidId(userId) && isValidId(sessionId)
+        && isValidSession(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isValidId(userId) && isValidId(sessionId)
+        && isValidSession(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['messageCount', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(sessionId);
+
+      // Subcollection: Session Messages (Master Gate checks parent session ownership)
+      match /messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(sessionId) && isValidId(messageId)
+          && get(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)).data.userId == request.auth.uid;
+        allow list: if isOwner(userId) && isValidId(userId) && isValidId(sessionId)
+          && resource.data.userId == request.auth.uid
+          && get(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)).data.userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(sessionId) && isValidId(messageId)
+          && isValidMessage(incoming(), userId, sessionId)
+          && exists(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId))
+          && get(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)).data.userId == request.auth.uid;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(sessionId) && isValidId(messageId)
+          && get(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)).data.userId == request.auth.uid;
+      }
+    }
+
+    // Collection 3: Grammar Diagnostics
+    match /users/{userId}/diagnostics/{diagnosticId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(diagnosticId);
+      allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == request.auth.uid;
+      allow create: if isOwner(userId) && isValidId(userId) && isValidId(diagnosticId)
+        && isValidDiagnostic(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isValidId(userId) && isValidId(diagnosticId)
+        && isValidDiagnostic(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['shadowScore', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(diagnosticId);
+    }
+
+    // Collection 4: Saved Pocket Phrases
+    match /users/{userId}/phrases/{phraseId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(phraseId);
+      allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == request.auth.uid;
+      allow create: if isOwner(userId) && isValidId(userId) && isValidId(phraseId)
+        && isValidSavedPhrase(incoming(), userId);
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(phraseId);
+    }
+  }
+}

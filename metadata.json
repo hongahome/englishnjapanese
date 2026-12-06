@@ -1,0 +1,6 @@
+{
+  "name": "Shirley 的小水獺雙語 AI 口說私教",
+  "description": "專為 Shirley 打造的溫柔奶茶手帳風雙語 AI 口說私教，整合 IELTS 雅思口說實戰、興趣破冰自由聊、日文 N2 自然會話（含平假名注音）與文法精修診斷室。",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

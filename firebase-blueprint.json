@@ -1,0 +1,309 @@
+{
+  "entities": {
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Shirley's synced bilingual tutor preferences across iPhone and iPad.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "ja"]
+        },
+        "enSubMode": {
+          "type": "string",
+          "enum": ["ielts", "interest"]
+        },
+        "jaPoliteness": {
+          "type": "string",
+          "enum": ["polite", "casual"]
+        },
+        "showTranslation": {
+          "type": "boolean"
+        },
+        "showFurigana": {
+          "type": "boolean"
+        },
+        "speechRate": {
+          "type": "number"
+        },
+        "inputMode": {
+          "type": "string",
+          "enum": ["live", "record"]
+        },
+        "autoSendVoice": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "language",
+        "enSubMode",
+        "jaPoliteness",
+        "showTranslation",
+        "showFurigana",
+        "speechRate",
+        "inputMode",
+        "autoSendVoice",
+        "updatedAt"
+      ]
+    },
+    "PracticeSession": {
+      "title": "PracticeSession",
+      "description": "A speaking practice conversation session owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "ja"]
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["ielts", "interest", "ja_daily"]
+        },
+        "ieltsPart": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "jaPoliteness": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "language",
+        "mode",
+        "topic",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SessionMessage": {
+      "title": "SessionMessage",
+      "description": "An individual message inside a speaking practice session.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "translationZh": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "furigana": {
+          "type": "array"
+        },
+        "ieltsUpgrades": {
+          "type": "array"
+        },
+        "cueCard": {
+          "type": "object"
+        },
+        "otterMood": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "quickHints": {
+          "type": "array"
+        },
+        "missionTipZh": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "missionDone": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "sessionId", "role", "text", "createdAt"]
+    },
+    "GrammarDiagnostic": {
+      "title": "GrammarDiagnostic",
+      "description": "A saved grammar and natural phrasing clinic diagnosis card.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "ja"]
+        },
+        "jaPoliteness": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "inputText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "correctedText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "correctedFurigana": {
+          "type": "array"
+        },
+        "upgradedText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "upgradedFurigana": {
+          "type": "array"
+        },
+        "explanationZh": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000
+        },
+        "keyPoints": {
+          "type": "array"
+        },
+        "shadowScore": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "language",
+        "inputText",
+        "correctedText",
+        "upgradedText",
+        "explanationZh",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedPhrase": {
+      "title": "SavedPhrase",
+      "description": "A bookmarked high-scoring IELTS paraphrase or natural Japanese expression for flashcard review.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "ja"]
+        },
+        "phrase": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "furigana": {
+          "type": "array"
+        },
+        "original": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "noteZh": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "source": {
+          "type": "string",
+          "enum": ["ielts", "clinic", "roleplay"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "language", "phrase", "noteZh", "source", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Synced bilingual tutor preferences for an authenticated user."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/PracticeSession" },
+      "description": "Speaking practice session metadata owned by the user."
+    },
+    "/users/{userId}/sessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SessionMessage" },
+      "description": "Ordered bilingual messages inside a user's practice session."
+    },
+    "/users/{userId}/diagnostics/{diagnosticId}": {
+      "schema": { "$ref": "#/entities/GrammarDiagnostic" },
+      "description": "Grammar clinic diagnostic cards with shadowing score history."
+    },
+    "/users/{userId}/phrases/{phraseId}": {
+      "schema": { "$ref": "#/entities/SavedPhrase" },
+      "description": "Bookmarked high-score English and natural Japanese expressions for pocket flashcard review."
+    }
+  }
+}

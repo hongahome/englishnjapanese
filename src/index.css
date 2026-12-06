@@ -1,0 +1,149 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cream: #fcfaf5;
+  --color-oat: #f3eadc;
+  --color-oat-soft: #f8f2e7;
+  --color-oat-border: #e5d9c8;
+  --color-cocoa: #3d2c24;
+  --color-mocha: #786357;
+  --color-otter-blue: #4a7c8c;
+  --color-otter-blue-dark: #386270;
+  --color-sage: #5e8b73;
+  --color-sage-dark: #48705b;
+  --color-caramel: #c97a4b;
+
+  --font-display: "Fraunces", "Zen Maru Gothic", "Noto Sans TC", serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans TC", "Noto Sans JP", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    background-color: #fcfaf5;
+    color: #3d2c24;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: #fcfaf5;
+    color: #3d2c24;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+/* Crisp Japanese ruby furigana styling */
+ruby.otter-ruby {
+  ruby-position: over;
+  ruby-align: center;
+}
+
+ruby.otter-ruby rt {
+  font-size: 0.56em;
+  line-height: 1.1;
+  color: #786357;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+/* Otter compositor-only animations */
+@keyframes otter-float {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-2.5px) rotate(-1deg);
+  }
+}
+
+@keyframes otter-nod {
+  0%, 100% {
+    transform: rotate(0deg) translateY(0px);
+  }
+  35% {
+    transform: rotate(5deg) translateY(2px);
+  }
+  70% {
+    transform: rotate(-3deg) translateY(-1px);
+  }
+}
+
+@keyframes otter-heart-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.7);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px) scale(1.08);
+  }
+}
+
+@keyframes otter-wave {
+  0%, 100% {
+    transform: scaleY(0.45);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.animate-otter-float {
+  animation: otter-float 3.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.animate-otter-nod {
+  animation: otter-nod 1.1s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.animate-otter-heart {
+  animation: otter-heart-rise 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-otter-wave {
+  animation: otter-wave 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-otter-float,
+  .animate-otter-nod,
+  .animate-otter-heart,
+  .animate-otter-wave {
+    animation: none !important;
+  }
+}
+
+/* Subtle horizontal scrollbar hiding for touch carousels */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
